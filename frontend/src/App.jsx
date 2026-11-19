@@ -10,9 +10,36 @@ import Toast from './components/common/Toast';
 import { useTasks } from './hooks/useTasks';
 
 export default function App() {
-  const [activePage, setActivePage] = useState('dashboard');
+  const getInitialPage = () => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const queryPage = params.get('page');
+      if (['dashboard', 'all-tasks', 'my-tasks', 'kanban'].includes(queryPage)) {
+        return queryPage;
+      }
+      const hash = window.location.hash.replace('#', '').trim();
+      if (['dashboard', 'all-tasks', 'my-tasks', 'kanban'].includes(hash)) {
+        return hash;
+      }
+    }
+    return 'dashboard';
+  };
+
+  const [activePage, setActivePage] = useState(getInitialPage);
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  // Sync hash changes
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash.replace('#', '').trim();
+      if (['dashboard', 'all-tasks', 'my-tasks', 'kanban'].includes(hash)) {
+        setActivePage(hash);
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   // Modals state
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -124,6 +151,9 @@ export default function App() {
 
   const handleNavigateWithFilters = (page, filterOverrides = null) => {
     setActivePage(page);
+    if (typeof window !== 'undefined') {
+      window.location.hash = page;
+    }
     if (filterOverrides) {
       updateFilters(filterOverrides);
     }
@@ -206,3 +236,4 @@ export default function App() {
     </Layout>
   );
 }
+
