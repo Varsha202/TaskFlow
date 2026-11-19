@@ -2,15 +2,43 @@
 
 > A fast, minimal, responsive, single-user task management application built with FastAPI, SQLite, React, and Tailwind CSS.
 
+[![Repository](https://img.shields.io/badge/GitHub-Repository-blue?logo=github)](https://github.com/Varsha202/TaskFlow)
+[![Backend](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
+[![Frontend](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61DAFB?logo=react)](https://react.dev/)
+[![Database](https://img.shields.io/badge/Database-SQLite%203-003B57?logo=sqlite)](https://www.sqlite.org/)
+
 ---
 
-## 1. Project Overview
+## 1. Project Overview & Repository
 
-**TaskFlow** is designed for individuals who need a streamlined, clutter-free task management experience. Unlike complex enterprise project management software, TaskFlow focuses on speed, clarity, and ease of deployment without requiring external database servers, multi-tenant databases, or bloated authentication systems.
+- **Repository**: [https://github.com/Varsha202/TaskFlow](https://github.com/Varsha202/TaskFlow)
+- **Target Audience**: Individuals seeking a streamlined, high-performance task management experience without the complexity of multi-tenant enterprise software or external database server maintenance.
 
 ---
 
-## 2. Key Features
+## 2. Visual Walkthrough & Screenshots
+
+Here is a visual overview of TaskFlow's main flows:
+
+### A. Analytics Dashboard
+Real-time task completion gauge, status distribution donut chart, priority distribution bar chart, and upcoming due date feeds.
+![Dashboard](docs/screenshots/dashboard.png)
+
+### B. All Tasks Table (Multi-criteria Filtering & Instant Search)
+Complete task catalog featuring live title search, combined status/priority filters, overdue badges, and instant status updates.
+![All Tasks](docs/screenshots/all_tasks.png)
+
+### C. Interactive Kanban Board
+Visual workflow management across `To Do`, `In Progress`, and `Done` with drag-and-drop support.
+![Kanban Board](docs/screenshots/kanban.png)
+
+### D. Focused Task Queue (My Tasks)
+High-priority focus view with quick actions to complete, edit, or adjust tasks.
+![My Tasks](docs/screenshots/my_tasks.png)
+
+---
+
+## 3. Key Features
 
 - **Full Task CRUD**: Create, view, edit, and delete tasks with instant updates.
 - **Dynamic Overdue Tracking**: Automatic calculation of overdue tasks using the rule:
@@ -241,9 +269,22 @@ Open your browser at `http://localhost:5173`.
 
 ---
 
-## 9. Database & Render Persistent Disk
+## 9. Database Setup, Migrations & Sample Data
 
-TaskFlow uses SQLite to remain lightweight and zero-maintenance.
+TaskFlow uses SQLite paired with SQLAlchemy 2.0 ORM to remain lightweight, lightning-fast, and completely zero-maintenance.
+
+### Automatic Database Initialization
+No manual SQL scripts or migration steps are required for first-time setup:
+- On FastAPI application startup (lifespan hook in `app/main.py`), `init_db()` is automatically invoked.
+- SQLAlchemy inspects the target database (`taskflow.db` locally, or `/var/data/taskflow.db` on Render) and automatically creates all required tables, columns, indexes, and constraints if they do not yet exist.
+
+### Seeding Sample Data
+A dedicated seeding script is provided in `backend/seed.py` to immediately populate realistic sample tasks across all statuses (`To Do`, `In Progress`, `Done`), priorities (`High`, `Medium`, `Low`), and overdue states:
+
+```powershell
+# From the TaskFlow root directory
+python backend/seed.py
+```
 
 ### Production SQLite Storage on Render
 Render instances have an ephemeral filesystem by default. To preserve tasks permanently:
@@ -252,7 +293,7 @@ Render instances have an ephemeral filesystem by default. To preserve tasks perm
    ```env
    DATABASE_URL=sqlite:////var/data/taskflow.db
    ```
-3. The backend automatically creates `/var/data` and initializes all database tables (`init_db()`) before serving requests.
+3. The backend automatically creates `/var/data` if missing and initializes all database tables (`init_db()`) before serving incoming requests.
 
 ---
 
@@ -364,10 +405,17 @@ npm.cmd --prefix frontend run build
 
 ---
 
-## 13. Known Limitations
+## 13. Assumptions & Known Limitations
 
-- **Single User**: Designed specifically for individual productivity; does not include authentication, user accounts, or multi-tenant workspaces.
-- **SQLite Concurrency**: SQLite handles single-writer concurrency. For high-volume multi-user enterprise applications, a distributed RDBMS like PostgreSQL should be used.
+### Key Assumptions
+1. **Single-User Focus**: Designed specifically as a personal productivity and daily task management cockpit for an individual user without the friction of authentication, passwords, or team workspaces.
+2. **Standard Modern Desktop Browser**: Optimized for Chromium-based browsers, Firefox, and Safari on modern displays with responsive layout scaling down to mobile viewports.
+3. **UTC Normalization**: All timestamps (`created_at`, `updated_at`) are captured and calculated in UTC to guarantee consistency across different time zones.
+
+### Known Limitations
+- **SQLite Concurrency**: SQLite handles single-writer concurrency with database-level locking. While perfect for individual users, a distributed database like PostgreSQL or MySQL should replace SQLite for high-throughput multi-user concurrent writes.
+- **No Role-Based Access Control (RBAC)**: All operations operate under a single implicit administrator/owner identity.
+- **Attachment Storage**: Currently supports text-based task descriptions; binary attachments and file uploads are not supported in the initial release.
 
 ---
 
@@ -384,3 +432,4 @@ npm.cmd --prefix frontend run build
 ## 15. License
 
 MIT License. Free for personal and commercial use.
+
