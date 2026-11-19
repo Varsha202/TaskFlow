@@ -42,7 +42,7 @@ High-priority focus view with quick actions to complete, edit, or adjust tasks.
 
 - **Full Task CRUD**: Create, view, edit, and delete tasks with instant updates.
 - **Dynamic Overdue Tracking**: Automatic calculation of overdue tasks using the rule:
-  $$\text{is\_overdue} = (\text{due\_date} < \text{today}) \land (\text{status} \neq \text{"Done"})$$
+- $$\text{is\_overdue} = (\text{due\_date} < \text{today}) \land (\text{status} \neq \text{"Done"})$$
 - **Multi-criteria Filtering & Instant Search**: Filter by status, priority, and overdue status simultaneously, with real-time title search.
 - **Interactive Kanban Board**: Three columns (`To Do`, `In Progress`, `Done`) with native drag-and-drop and fallback status dropdown selectors.
 - **Visual Analytics Dashboard**:
