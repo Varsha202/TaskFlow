@@ -1,102 +1,165 @@
-"""Sample data seeding script for TaskFlow database."""
+"""Database initialization and seeding script for TaskFlow 2.0 (development-only demo accounts)."""
 import os
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import timedelta
 
-# Add backend directory to sys.path so app imports work
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from app.database.connection import SessionLocal, init_db
-from app.models.task import Task
+from app.auth import hash_password
+from app.database import get_connection, init_db
+from app.models import (
+    create_task,
+    create_user,
+    get_current_date,
+    get_user_by_email,
+)
 
-SAMPLE_TASKS = [
+DEMO_TEAM_LEAD = {
+    "name": "Alex Morgan",
+    "email": "lead@taskflow.local",
+    "password": "LeadPassword123!",
+    "role": "TEAM_LEAD",
+}
+
+DEMO_TEAM_MEMBERS = [
     {
-        "title": "Set up CI/CD deployment on Render",
-        "description": "Configure Render blueprint and auto-deployment from GitHub main branch.",
-        "status": "Done",
-        "priority": "High",
-        "due_date": date.today() - timedelta(days=5),
+        "name": "Alice Johnson",
+        "email": "alice@taskflow.local",
+        "password": "MemberPassword123!",
+        "role": "TEAM_MEMBER",
     },
     {
-        "title": "Configure SQLite Persistent Disk",
-        "description": "Mount persistent storage at /var/data for zero data loss across deployments.",
-        "status": "Done",
-        "priority": "High",
-        "due_date": date.today() - timedelta(days=3),
+        "name": "Bob Smith",
+        "email": "bob@taskflow.local",
+        "password": "MemberPassword123!",
+        "role": "TEAM_MEMBER",
     },
     {
-        "title": "Implement Interactive Kanban Board",
-        "description": "Add 3-column drag-and-drop board with smooth state persistence.",
-        "status": "In Progress",
-        "priority": "High",
-        "due_date": date.today() + timedelta(days=2),
-    },
-    {
-        "title": "Refine Analytics Dashboard Gauges",
-        "description": "Add task completion gauge and Recharts donut and bar distribution charts.",
-        "status": "In Progress",
-        "priority": "Medium",
-        "due_date": date.today() + timedelta(days=4),
-    },
-    {
-        "title": "Submit Security & Compliance Audit",
-        "description": "Perform dependency vulnerability scans and input sanitization checks.",
-        "status": "To Do",
-        "priority": "High",
-        "due_date": date.today() - timedelta(days=2),  # Overdue task
-    },
-    {
-        "title": "Add Keyboard Shortcuts (N for task, / for search)",
-        "description": "Implement global hotkeys for faster power-user workflows.",
-        "status": "To Do",
-        "priority": "Low",
-        "due_date": date.today() + timedelta(days=7),
-    },
-    {
-        "title": "Export Tasks to CSV / JSON Format",
-        "description": "Allow users to download their task history and analytics summary.",
-        "status": "To Do",
-        "priority": "Medium",
-        "due_date": date.today() + timedelta(days=9),
-    },
-    {
-        "title": "Finalize Project Submission Documentation",
-        "description": "Include architecture diagrams, setup instructions, and screenshots.",
-        "status": "To Do",
-        "priority": "High",
-        "due_date": date.today(),
+        "name": "Charlie Patel",
+        "email": "charlie@taskflow.local",
+        "password": "MemberPassword123!",
+        "role": "TEAM_MEMBER",
     },
 ]
 
 
-def seed_database():
+def seed_database() -> None:
     init_db()
-    db = SessionLocal()
+    conn = get_connection()
     try:
-        existing_count = db.query(Task).count()
-        print(f"Current tasks in database: {existing_count}")
-        if existing_count > 0:
-            print("Database already contains tasks. Adding sample tasks...")
-        
-        for item in SAMPLE_TASKS:
-            # Check if task already exists by title
-            exists = db.query(Task).filter(Task.title == item["title"]).first()
-            if not exists:
-                task = Task(
+        # 1. Seed Team Lead (idempotent)
+        lead = get_user_by_email(conn, DEMO_TEAM_LEAD["email"])
+        if not lead:
+            lead = create_user(
+                conn=conn,
+                name=DEMO_TEAM_LEAD["name"],
+                email=DEMO_TEAM_LEAD["email"],
+                password_hash=hash_password(DEMO_TEAM_LEAD["password"]),
+                role=DEMO_TEAM_LEAD["role"],
+            )
+            print(f"Created Team Lead: {lead['email']}")
+        else:
+            lead = dict(lead)
+            print(f"Team Lead already exists: {lead['email']}")
+
+        # 2. Seed Demo Team Members (idempotent)
+        members_by_email = {}
+        for member_data in DEMO_TEAM_MEMBERS:
+            existing = get_user_by_email(conn, member_data["email"])
+            if not existing:
+                created = create_user(
+                    conn=conn,
+                    name=member_data["name"],
+                    email=member_data["email"],
+                    password_hash=hash_password(member_data["password"]),
+                    role=member_data["role"],
+                )
+                members_by_email[member_data["email"]] = created
+                print(f"Created Team Member: {created['email']}")
+            else:
+                members_by_email[member_data["email"]] = dict(existing)
+
+        # 3. Seed Sample Tasks if none exist yet
+        existing_tasks = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
+        if existing_tasks == 0:
+            today = get_current_date()
+            sample_tasks = [
+                {
+                    "title": "Design SQLite schema and foreign keys",
+                    "description": "Create users and tasks tables with proper constraints.",
+                    "status": "Done",
+                    "priority": "High",
+                    "due_date": (today - timedelta(days=3)).isoformat(),
+                    "assigned_to": members_by_email["alice@taskflow.local"]["id"],
+                },
+                {
+                    "title": "Implement JWT login endpoint",
+                    "description": "Verify hashed passwords and issue signed access tokens.",
+                    "status": "In Progress",
+                    "priority": "High",
+                    "due_date": (today + timedelta(days=2)).isoformat(),
+                    "assigned_to": members_by_email["alice@taskflow.local"]["id"],
+                },
+                {
+                    "title": "Fix overdue badge contrast in task table",
+                    "description": "Ensure overdue due dates stand out clearly.",
+                    "status": "To Do",
+                    "priority": "Medium",
+                    "due_date": (today - timedelta(days=2)).isoformat(),  # Overdue
+                    "assigned_to": members_by_email["alice@taskflow.local"]["id"],
+                },
+                {
+                    "title": "Build Team Overview analytics table",
+                    "description": "Show per-member totals, completed, and overdue counts.",
+                    "status": "In Progress",
+                    "priority": "High",
+                    "due_date": (today + timedelta(days=1)).isoformat(),
+                    "assigned_to": members_by_email["bob@taskflow.local"]["id"],
+                },
+                {
+                    "title": "Update Kanban board status dropdown",
+                    "description": "Support moving cards cleanly between columns.",
+                    "status": "To Do",
+                    "priority": "Low",
+                    "due_date": (today + timedelta(days=5)).isoformat(),
+                    "assigned_to": members_by_email["bob@taskflow.local"]["id"],
+                },
+                {
+                    "title": "Audit role-based endpoint permissions",
+                    "description": "Verify Team Members cannot access Team Lead endpoints.",
+                    "status": "To Do",
+                    "priority": "High",
+                    "due_date": (today - timedelta(days=1)).isoformat(),  # Overdue
+                    "assigned_to": members_by_email["charlie@taskflow.local"]["id"],
+                },
+                {
+                    "title": "Write Pytest integration tests",
+                    "description": "Cover authentication, permissions, and overdue rules.",
+                    "status": "Done",
+                    "priority": "Medium",
+                    "due_date": (today - timedelta(days=4)).isoformat(),
+                    "assigned_to": members_by_email["charlie@taskflow.local"]["id"],
+                },
+            ]
+
+            for item in sample_tasks:
+                create_task(
+                    conn=conn,
                     title=item["title"],
                     description=item["description"],
                     status=item["status"],
                     priority=item["priority"],
                     due_date=item["due_date"],
-                    created_at=datetime.now(timezone.utc),
-                    updated_at=datetime.now(timezone.utc),
+                    assigned_to=item["assigned_to"],
+                    created_by=lead["id"],
                 )
-                db.add(task)
-        db.commit()
-        total_now = db.query(Task).count()
-        print(f"Database successfully seeded! Total tasks now: {total_now}")
+            print(f"Seeded {len(sample_tasks)} sample tasks.")
+        else:
+            print(f"Tasks table already has {existing_tasks} tasks. Skipping sample tasks.")
+
+        print("Database initialization and seeding complete.")
     finally:
-        db.close()
+        conn.close()
 
 
 if __name__ == "__main__":

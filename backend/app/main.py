@@ -1,55 +1,55 @@
+import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.core.config import settings
-from app.database.connection import init_db
-from app.api.routes import tasks, dashboard
+
+from app.database import BACKEND_DIR, init_db
+from app.routes import authentication, dashboard, tasks, team
+
+load_dotenv(BACKEND_DIR / ".env")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Safe database initialization before accepting requests
     init_db()
     yield
 
 
 app = FastAPI(
-    title=settings.APP_NAME,
-    version=settings.APP_VERSION,
+    title="TaskFlow – Role-Based Team & Individual Task Manager",
+    version="2.0.0",
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
 )
 
-# CORS configuration
-origins = settings.cors_origins_list
+raw_origins = os.getenv(
+    "CORS_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173",
+)
+origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins if origins != ["*"] else ["*"],
+    allow_origins=origins or ["http://localhost:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Routers
+app.include_router(authentication.router, prefix="/api/auth", tags=["Authentication"])
+app.include_router(team.router, prefix="/api/team", tags=["Team"])
 app.include_router(tasks.router, prefix="/api/tasks", tags=["Tasks"])
 app.include_router(dashboard.router, prefix="/api/dashboard", tags=["Dashboard"])
 
 
 @app.get("/api/health", tags=["Health"])
 def health_check():
-    """Health check endpoint for Render and deployment monitors."""
+    """Health check endpoint."""
     return {
         "status": "healthy",
-        "app": settings.APP_NAME,
-        "version": settings.APP_VERSION,
-        "environment": settings.ENVIRONMENT,
+        "app": "TaskFlow",
+        "version": "2.0.0",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
-
-
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
