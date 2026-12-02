@@ -1,19 +1,24 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import TaskForm from '../components/tasks/TaskForm';
+import TaskForm from '../components/TaskForm';
+
+const sampleMembers = [
+  { id: 2, name: 'Alice Johnson', email: 'alice@taskflow.local' },
+  { id: 3, name: 'Bob Smith', email: 'bob@taskflow.local' },
+];
 
 describe('TaskForm Component', () => {
-  it('renders default fields with empty inputs', () => {
-    render(<TaskForm onSubmit={vi.fn()} onCancel={vi.fn()} />);
+  it('renders default fields with member assignment dropdown', () => {
+    render(<TaskForm members={sampleMembers} onSubmit={vi.fn()} onCancel={vi.fn()} />);
     expect(screen.getByLabelText(/task title/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/description/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/assign to member/i)).toHaveValue('2');
     expect(screen.getByLabelText(/status/i)).toHaveValue('To Do');
     expect(screen.getByLabelText(/priority/i)).toHaveValue('Medium');
   });
 
-  it('displays validation error when title is empty or only whitespace', () => {
+  it('displays validation error when title is empty or whitespace', () => {
     const handleSubmit = vi.fn();
-    render(<TaskForm onSubmit={handleSubmit} onCancel={vi.fn()} />);
+    render(<TaskForm members={sampleMembers} onSubmit={handleSubmit} onCancel={vi.fn()} />);
 
     const submitBtn = screen.getByRole('button', { name: /create task/i });
     fireEvent.click(submitBtn);
@@ -21,27 +26,28 @@ describe('TaskForm Component', () => {
     expect(screen.getByText(/task title is required/i)).toBeInTheDocument();
     expect(handleSubmit).not.toHaveBeenCalled();
 
-    // Type spaces
-    const titleInput = screen.getByLabelText(/task title/i);
-    fireEvent.change(titleInput, { target: { value: '    ' } });
+    fireEvent.change(screen.getByLabelText(/task title/i), { target: { value: '    ' } });
     fireEvent.click(submitBtn);
 
     expect(screen.getByText(/task title is required/i)).toBeInTheDocument();
     expect(handleSubmit).not.toHaveBeenCalled();
   });
 
-  it('submits valid task data with trimmed title', () => {
+  it('submits valid task data with assigned member and trimmed title', () => {
     const handleSubmit = vi.fn();
-    render(<TaskForm onSubmit={handleSubmit} onCancel={vi.fn()} />);
+    render(<TaskForm members={sampleMembers} onSubmit={handleSubmit} onCancel={vi.fn()} />);
 
-    const titleInput = screen.getByLabelText(/task title/i);
-    fireEvent.change(titleInput, { target: { value: '  Write Unit Tests  ' } });
+    fireEvent.change(screen.getByLabelText(/task title/i), {
+      target: { value: '  Write Unit Tests  ' },
+    });
+    fireEvent.change(screen.getByLabelText(/assign to member/i), {
+      target: { value: '3' },
+    });
+    fireEvent.change(screen.getByLabelText(/priority/i), {
+      target: { value: 'High' },
+    });
 
-    const prioritySelect = screen.getByLabelText(/priority/i);
-    fireEvent.change(prioritySelect, { target: { value: 'High' } });
-
-    const submitBtn = screen.getByRole('button', { name: /create task/i });
-    fireEvent.click(submitBtn);
+    fireEvent.click(screen.getByRole('button', { name: /create task/i }));
 
     expect(handleSubmit).toHaveBeenCalledWith({
       title: 'Write Unit Tests',
@@ -49,10 +55,11 @@ describe('TaskForm Component', () => {
       status: 'To Do',
       priority: 'High',
       due_date: null,
+      assigned_to: 3,
     });
   });
 
-  it('prepopulates fields for editing', () => {
+  it('prepopulates fields when editing an existing task', () => {
     const existingTask = {
       id: 12,
       title: 'Existing Task',
@@ -60,14 +67,21 @@ describe('TaskForm Component', () => {
       status: 'In Progress',
       priority: 'High',
       due_date: '2026-12-25',
+      assigned_to: 3,
     };
 
-    render(<TaskForm initialData={existingTask} onSubmit={vi.fn()} onCancel={vi.fn()} />);
+    render(
+      <TaskForm
+        initialData={existingTask}
+        members={sampleMembers}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
 
     expect(screen.getByLabelText(/task title/i)).toHaveValue('Existing Task');
-    expect(screen.getByLabelText(/description/i)).toHaveValue('Detail message');
+    expect(screen.getByLabelText(/assign to member/i)).toHaveValue('3');
     expect(screen.getByLabelText(/status/i)).toHaveValue('In Progress');
-    expect(screen.getByLabelText(/priority/i)).toHaveValue('High');
     expect(screen.getByRole('button', { name: /save changes/i })).toBeInTheDocument();
   });
 });

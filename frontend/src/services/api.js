@@ -1,44 +1,97 @@
-import axios from 'axios';
-
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+const TOKEN_KEY = 'taskflow_token';
 
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-  timeout: 10000,
-});
+let unauthorizedHandler = null;
 
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    let message = 'An unexpected error occurred';
-    if (error.response) {
-      // Server returned error status code
-      if (error.response.data && error.response.data.detail) {
-        if (Array.isArray(error.response.data.detail)) {
-          message = error.response.data.detail
-            .map((d) => d.msg || `${d.loc ? d.loc.join('.') + ': ' : ''}${d.type}`)
-            .join(', ');
-        } else {
-          message = error.response.data.detail;
-        }
-      } else {
-        message = `Request failed with status ${error.response.status}`;
-      }
-    } else if (error.request) {
-      // Server unreachable
-      message = 'Unable to reach backend server. Please verify the backend is running.';
-    } else {
-      message = error.message;
-    }
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
 
-    const enhancedError = new Error(message);
-    enhancedError.originalError = error;
-    enhancedError.status = error.response?.status;
-    return Promise.reject(enhancedError);
+export function getStoredToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
   }
-);
+}
 
-export default api;
+export function setStoredToken(token) {
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
+function parseErrorMessage(data, statusCode) {
+  if (data && data.detail) {
+    if (Array.isArray(data.detail)) {
+      return data.detail
+        .map((item) => item.msg || item.type || 'Validation error')
+        .join(', ');
+    }
+    return String(data.detail);
+  }
+  return `Request failed with status ${statusCode}`;
+}
+
+export async function apiRequest(endpoint, options = {}) {
+  const { method = 'GET', body, params, skipAuth = false } = options;
+
+  let url = `${API_BASE_URL}${endpoint}`;
+  if (params) {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        searchParams.append(key, String(value));
+      }
+    });
+    const queryString = searchParams.toString();
+    if (queryString) {
+      url += `?${queryString}`;
+    }
+  }
+
+  const headers = {
+    'Content-Type': 'application/json',
+  };
+
+  if (!skipAuth) {
+    const token = getStoredToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  }
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error('Unable to reach backend server. Please verify the FastAPI server is running.');
+  }
+
+  let data = null;
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    data = await response.json().catch(() => null);
+  }
+
+  if (!response.ok) {
+    if (response.status === 401 && !skipAuth && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
+    const err = new Error(parseErrorMessage(data, response.status));
+    err.status = response.status;
+    throw err;
+  }
+
+  return data;
+}

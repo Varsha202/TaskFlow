@@ -1,98 +1,141 @@
 import React, { useState } from 'react';
-import TaskTable from '../components/tasks/TaskTable';
-import EmptyState from '../components/common/EmptyState';
-import Loading from '../components/common/Loading';
-import { CheckSquare, Plus } from 'lucide-react';
+import TaskFilters from '../components/TaskFilters';
+import TaskTable from '../components/TaskTable';
+import { TaskDetailModal } from '../components/TaskModal';
 
 export default function MyTasks({
-  tasks,
-  loading,
+  tasks = [],
+  loading = false,
+  filters,
+  onUpdateFilters,
+  onResetFilters,
+  members = [],
+  isTeamLead = false,
   onEditTask,
   onDeleteTask,
   onStatusChange,
   onOpenAddTask,
 }) {
-  const [tab, setTab] = useState('all'); // 'all', 'pending', 'completed'
+  const [quickTab, setQuickTab] = useState('all');
+  const [selectedTask, setSelectedTask] = useState(null);
 
-  const filteredTasks = tasks.filter((task) => {
-    if (tab === 'pending') return task.status !== 'Done';
-    if (tab === 'completed') return task.status === 'Done';
+  const visibleTasks = tasks.filter((t) => {
+    if (quickTab === 'pending') return t.status !== 'Done';
+    if (quickTab === 'completed') return t.status === 'Done';
     return true;
   });
 
+  const hasActiveFilters =
+    filters.status !== 'All' ||
+    filters.priority !== 'All' ||
+    filters.overdue === true ||
+    filters.overdue === 'true' ||
+    Boolean(filters.search) ||
+    (isTeamLead && filters.assigned_to && filters.assigned_to !== 'All');
+
   return (
-    <div className="space-y-6">
-      {/* Header view with quick tabs */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-            <CheckSquare className="w-4 h-4" />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-slate-800">My Task Queue</h2>
-            <p className="text-xs text-slate-400">Focus on what needs to be done next</p>
-          </div>
+    <div className="stack-md">
+      <div
+        className="card"
+        style={{
+          padding: '14px 18px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div>
+          <h2 className="section-title">{isTeamLead ? 'All Team Tasks' : 'My Assigned Tasks'}</h2>
+          <p className="section-subtitle">
+            {isTeamLead
+              ? 'View, filter, assign, edit, and manage tasks across every team member.'
+              : 'Track your assigned deliverables and update your task progress.'}
+          </p>
         </div>
 
-        {/* Tab buttons */}
-        <div className="flex items-center bg-slate-100 p-1 rounded-lg text-xs font-semibold">
+        <div className="tab-group">
           <button
-            onClick={() => setTab('all')}
-            className={`px-3 py-1.5 rounded-md transition-all ${
-              tab === 'all'
-                ? 'bg-white text-indigo-600 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+            type="button"
+            className={`tab-btn ${quickTab === 'all' ? 'active' : ''}`}
+            onClick={() => setQuickTab('all')}
           >
             All ({tasks.length})
           </button>
           <button
-            onClick={() => setTab('pending')}
-            className={`px-3 py-1.5 rounded-md transition-all ${
-              tab === 'pending'
-                ? 'bg-white text-indigo-600 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+            type="button"
+            className={`tab-btn ${quickTab === 'pending' ? 'active' : ''}`}
+            onClick={() => setQuickTab('pending')}
           >
             Pending ({tasks.filter((t) => t.status !== 'Done').length})
           </button>
           <button
-            onClick={() => setTab('completed')}
-            className={`px-3 py-1.5 rounded-md transition-all ${
-              tab === 'completed'
-                ? 'bg-white text-indigo-600 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+            type="button"
+            className={`tab-btn ${quickTab === 'completed' ? 'active' : ''}`}
+            onClick={() => setQuickTab('completed')}
           >
             Completed ({tasks.filter((t) => t.status === 'Done').length})
           </button>
         </div>
       </div>
 
+      <TaskFilters
+        filters={filters}
+        onChange={onUpdateFilters}
+        onReset={() => {
+          setQuickTab('all');
+          onResetFilters();
+        }}
+        totalCount={visibleTasks.length}
+        members={members}
+        showMemberFilter={isTeamLead}
+      />
+
       {loading ? (
-        <Loading message="Loading my tasks..." />
-      ) : filteredTasks.length > 0 ? (
+        <div className="loading-box">Loading tasks...</div>
+      ) : visibleTasks.length > 0 ? (
         <TaskTable
-          tasks={filteredTasks}
+          tasks={visibleTasks}
           onEdit={onEditTask}
           onDelete={onDeleteTask}
           onStatusChange={onStatusChange}
+          onViewDetails={(task) => setSelectedTask(task)}
+          canManage={isTeamLead}
+          showAssignee={isTeamLead}
         />
       ) : (
-        <EmptyState
-          title={
-            tab === 'completed'
-              ? 'No completed tasks yet'
-              : tab === 'pending'
-              ? 'No pending tasks! All caught up.'
-              : 'No tasks found'
-          }
-          description="Create a task to build momentum."
-          actionLabel="Add Task"
-          onAction={onOpenAddTask}
-          icon={CheckSquare}
-        />
+        <div className="empty-state">
+          <h3>{hasActiveFilters ? 'No tasks match your filters' : 'No tasks found'}</h3>
+          <p>
+            {hasActiveFilters
+              ? 'Try clearing your search or filter selections.'
+              : isTeamLead
+              ? 'Create and assign your first task to a team member.'
+              : 'No tasks are currently assigned to you.'}
+          </p>
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setQuickTab('all');
+                onResetFilters();
+              }}
+            >
+              Clear Filters
+            </button>
+          ) : (
+            isTeamLead && (
+              <button type="button" className="btn btn-primary" onClick={onOpenAddTask}>
+                + Assign Task
+              </button>
+            )
+          )}
+        </div>
       )}
+
+      <TaskDetailModal task={selectedTask} onClose={() => setSelectedTask(null)} />
     </div>
   );
 }
